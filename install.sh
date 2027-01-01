@@ -113,7 +113,7 @@ else
   cat > "$DEST/config" <<EOF
 # ssh-menu settings. Edit freely; the menu reads this on every login.
 MUX=${MUX:-tmux}          # tmux or screen (if it's missing, the other one is used)
-BANNER_WIDTH=52   # the widest the banner gets, in columns
+BANNER_WIDTH=auto # auto = full terminal width, or a number of columns to cap it at
 EOF
 fi
 say "Files: $DEST"

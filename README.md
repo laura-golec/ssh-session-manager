@@ -53,7 +53,7 @@ Running it again is safe: it doesn't add the block twice and it keeps your setti
 | Turn the menu off            | `touch ~/.nomenu` (and `rm ~/.nomenu` to turn it back on) |
 | Change the animals or colours| edit `~/.local/share/ssh-menu/animals.txt` |
 | Switch between tmux and screen | edit `MUX=` in `~/.local/share/ssh-menu/config` |
-| Change the banner width      | edit `BANNER_WIDTH=` in the same file |
+| Change the banner width      | `BANNER_WIDTH=` in the same file: `auto` (fills the terminal, the default) or a number of columns to cap it at |
 
 The menu only appears on an interactive SSH login with a terminal. `scp`, `rsync`, `ssh host some-command`, and shells inside tmux/screen never see it. Ctrl-C at the menu gives you a normal shell.
 

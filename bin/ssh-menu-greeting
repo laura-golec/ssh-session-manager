@@ -7,7 +7,7 @@
 NAME=${1:--} TYPE=${2:-raw}
 DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 ANIMALS=$DIR/animals.txt
-BANNER_WIDTH=52
+BANNER_WIDTH=auto   # "auto" = the full terminal width; a number = at most that many columns
 [ -r "$DIR/config" ] && . "$DIR/config"
 MARGIN=4
 
@@ -32,9 +32,12 @@ case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
   *) dot='-' rule='-' ;;
 esac
 
-# width: at most BANNER_WIDTH, less on a narrow terminal
+# width: the terminal's, capped at BANNER_WIDTH if that's a number
 cols=$(tput cols 2>/dev/null); [ "${cols:-0}" -gt 0 ] 2>/dev/null || cols=80
-[ "$cols" -gt "$BANNER_WIDTH" ] && cols=$BANNER_WIDTH
+case $BANNER_WIDTH in
+  ''|*[!0-9]*) ;;                                   # auto
+  *) [ "$cols" -gt "$BANNER_WIDTH" ] && cols=$BANNER_WIDTH ;;
+esac
 [ $((cols - 2 * MARGIN)) -lt 16 ] && MARGIN=0
 W=$((cols - 2 * MARGIN))
 pad=$(repeat ' ' $MARGIN)
