@@ -1,0 +1,124 @@
+# Names for new sessions. ssh-menu picks one at random, skipping names already in use.
+# One animal per line: letters, digits, - and _ only. Lines starting with # are ignored.
+# "## <group> = <colour>" starts a colour group: every animal below it gets that banner colour.
+# Colours: blue green cyan red orange yellow white brown pink purple grey
+
+## ocean = blue
+crab
+dolphin
+octopus
+otter
+penguin
+seal
+shark
+squid
+walrus
+whale
+
+## reptiles & frogs = green
+chameleon
+cobra
+frog
+gecko
+iguana
+lizard
+toad
+tortoise
+turtle
+
+## water birds = cyan
+duck
+flamingo
+goose
+pelican
+puffin
+swan
+
+## land birds = red
+chicken
+crow
+eagle
+emu
+falcon
+hawk
+ostrich
+owl
+parrot
+pigeon
+raven
+sparrow
+toucan
+
+## cats = orange
+cat
+cheetah
+cougar
+jaguar
+leopard
+lion
+lynx
+panther
+tiger
+
+## savanna = yellow
+aardvark
+antelope
+bee
+elephant
+gazelle
+giraffe
+hippo
+hyena
+meerkat
+rhino
+zebra
+
+## farm & hooves = white
+alpaca
+bison
+buffalo
+camel
+cow
+donkey
+goat
+horse
+llama
+sheep
+yak
+
+## woodland = brown
+badger
+bat
+bear
+beaver
+chipmunk
+coyote
+deer
+fox
+hedgehog
+moose
+raccoon
+skunk
+squirrel
+weasel
+wolf
+
+## small & pets = pink
+dog
+ferret
+hamster
+hare
+mouse
+rabbit
+
+## jungle & down under = purple
+anteater
+armadillo
+gorilla
+kangaroo
+koala
+lemur
+monkey
+panda
+sloth
+wombat

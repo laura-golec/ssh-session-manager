@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Coloured banner "<ANIMAL> · NEW" in the animal's group colour, or a grey "RAW" one.
+# Usage: ssh-menu-greeting <name> new     (shown inside a new session)
+#        ssh-menu-greeting - raw          (plain shell picked)
+# Colours come from the "## <group> = <colour>" lines in animals.txt.
+
+NAME=${1:--} TYPE=${2:-raw}
+DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+ANIMALS=$DIR/animals.txt
+BANNER_WIDTH=52
+[ -r "$DIR/config" ] && . "$DIR/config"
+MARGIN=4
+
+colour_of() {  # $1 = animal -> its group's colour (grey if not found)
+  local line current= colour=grey
+  [ -r "$ANIMALS" ] || { echo grey; return; }
+  while IFS= read -r line; do
+    case $line in
+      '## '*' = '*) current=${line##*= }; current=${current// /} ;;
+      "$1") colour=${current:-grey}; break ;;
+    esac
+  done < "$ANIMALS"
+  echo "$colour"
+}
+
+upper() { printf '%s' "$1" | tr '[:lower:]' '[:upper:]'; }
+repeat() { local s= i; for ((i = 0; i < $2; i++)); do s+=$1; done; printf '%s' "$s"; }
+
+# UTF-8 terminal? Then "·" and "─", else plain ASCII.
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+  *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) dot='·' rule='─' ;;
+  *) dot='-' rule='-' ;;
+esac
+
+# width: at most BANNER_WIDTH, less on a narrow terminal
+cols=$(tput cols 2>/dev/null); [ "${cols:-0}" -gt 0 ] 2>/dev/null || cols=80
+[ "$cols" -gt "$BANNER_WIDTH" ] && cols=$BANNER_WIDTH
+[ $((cols - 2 * MARGIN)) -lt 16 ] && MARGIN=0
+W=$((cols - 2 * MARGIN))
+pad=$(repeat ' ' $MARGIN)
+
+if [ "$TYPE" = raw ] || [ "$NAME" = - ]; then
+  colour=grey plain=RAW styled=$'\e[1mRAW'
+else
+  colour=$(colour_of "$NAME")
+  plain="$(upper "$NAME") $dot $(upper "$TYPE")"
+  # name bold, type normal weight (no italics: screen shows them as reverse video)
+  styled=$'\e[1m'"$(upper "$NAME") $dot "$'\e[22m'"$(upper "$TYPE")"
+fi
+
+# background colour: 256-colour codes, or the nearest of the 8 basic ones
+colours=${SSH_MENU_COLORS:-$(tput colors 2>/dev/null || echo 8)}
+if [ "$colours" -ge 256 ] 2>/dev/null; then
+  case $colour in
+    blue) bg='48;5;18' ;;  green) bg='48;5;28' ;;   cyan) bg='48;5;30' ;;
+    red) bg='48;5;124' ;;  orange) bg='48;5;208' ;; yellow) bg='48;5;220' ;;
+    white) bg='48;5;254' ;; brown) bg='48;5;94' ;;  pink) bg='48;5;211' ;;
+    purple) bg='48;5;91' ;; *) bg='48;5;242' ;;
+  esac
+  case $colour in orange|yellow|white|pink) fg='38;5;16' ;; *) fg='38;5;231' ;; esac
+else
+  case $colour in
+    blue) bg=44 ;; green) bg=42 ;; cyan) bg=46 ;; red|brown) bg=41 ;;
+    orange|yellow) bg=43 ;; white) bg=47 ;; pink|purple) bg=45 ;; *) bg=100 ;;
+  esac
+  case $colour in orange|yellow|white) fg=30 ;; *) fg=97 ;; esac
+fi
+bg=$'\e['$bg'm' fg=$'\e['$fg'm' reset=$'\e[0m'
+
+# banner: padding row, text row, padding row
+if [ ${#plain} -gt $W ]; then plain=${plain:0:W}; styled=$'\e[1m'$plain; fi
+left=$(( (W - ${#plain}) / 2 )); right=$(( W - ${#plain} - left ))
+blank=$(repeat ' ' $W)
+echo
+printf '%s\n' "$pad$bg$blank$reset"
+printf '%s\n' "$pad$bg$fg$(repeat ' ' $left)$styled$(repeat ' ' $right)$reset"
+printf '%s\n' "$pad$bg$blank$reset"
+echo
+printf '%s\n' "$pad$(repeat "$rule" $W)"
+echo

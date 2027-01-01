@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# ssh-menu: on SSH login, pick a tmux/screen session (new, resume, browse) or a plain shell.
+# Run from hook.sh (sourced by ~/.zshrc or ~/.bashrc). Works with bash 3.2+ (macOS too).
+# Exit codes (hook.sh acts on them):
+#   0  = a session ran and was detached or ended -> the login closes
+#   10 = "raw" picked -> normal shell with the grey RAW banner
+#   anything else (Ctrl-C, no tmux/screen, error) -> normal shell, no banner
+
+DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+ANIMALS=$DIR/animals.txt
+GREETING=$DIR/bin/ssh-menu-greeting
+MUX=
+[ -r "$DIR/config" ] && . "$DIR/config"
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# the configured multiplexer, or whichever is installed (tmux first)
+if [ -z "$MUX" ] || ! have "$MUX"; then
+  if have tmux; then MUX=tmux
+  elif have screen; then MUX=screen
+  else
+    echo "ssh-menu: tmux and screen are both missing, so here's a normal shell." >&2
+    exit 1
+  fi
+fi
+
+# the outer terminal's colour count, for the banner (inside screen/tmux, tput reports less)
+export SSH_MENU_COLORS=$(tput colors 2>/dev/null || echo 8)
+
+TAB=$(printf '\t')
+
+# GNU or BSD (macOS) stat/date
+if stat -c %Z / >/dev/null 2>&1; then ctime() { stat -c %Z "$1" 2>/dev/null || echo 0; }
+else ctime() { stat -f %c "$1" 2>/dev/null || echo 0; }
+fi
+if date -d @0 >/dev/null 2>&1; then when() { date -d "@$1" '+%d %b %H:%M'; }
+else when() { date -r "$1" '+%d %b %H:%M'; }
+fi
+
+# Sessions, most recently used first: "id<TAB>name<TAB>state<TAB>epoch" per line.
+sessions() {
+  if [ "$MUX" = tmux ]; then
+    # ':' can't be in a tmux session name, so it's a safe separator
+    tmux list-sessions -F '#{session_name}:#{session_attached}:#{session_activity}' 2>/dev/null |
+      while IFS=: read -r name att act; do
+        [ "${att:-0}" -gt 0 ] 2>/dev/null && state=attached || state=detached
+        printf '%s\t%s\t%s\t%s\n' "$name" "$name" "$state" "${act:-0}"
+      done
+  else
+    local out sockdir line id state
+    out=$(screen -ls 2>/dev/null | tr -d '\r')
+    # "2 Sockets in /run/screen/S-me." -> the socket dir; a socket's ctime changes on attach/detach
+    sockdir=$(printf '%s\n' "$out" | sed -n 's/^.*Sockets\{0,1\} in \(.*\)\.$/\1/p' | head -n 1)
+    printf '%s\n' "$out" | while IFS= read -r line; do
+      case $line in "$TAB"*) ;; *) continue ;; esac
+      id=${line#"$TAB"}; id=${id%%"$TAB"*}
+      case $line in
+        *Attached*) state=attached ;;
+        *Detached*) state=detached ;;
+        *)          state=other ;;
+      esac
+      printf '%s\t%s\t%s\t%s\n' "$id" "${id#*.}" "$state" "$(ctime "$sockdir/$id")"
+    done
+  fi | sort -t "$TAB" -k4,4nr
+}
+
+in_use() { sessions | cut -f2 | grep -qx -- "$1"; }
+
+# A random animal no session is using; a timestamp if the list is missing or all are in use.
+new_name() {
+  local used free=() a base name n=2
+  used=$(sessions | cut -f2)
+  if [ -r "$ANIMALS" ]; then
+    while IFS= read -r a; do
+      case $a in ''|'#'*|*[!A-Za-z0-9_-]*) continue ;; esac
+      printf '%s\n' "$used" | grep -qx -- "$a" || free+=("$a")
+    done < "$ANIMALS"
+    if [ ${#free[@]} -gt 0 ]; then
+      printf '%s\n' "${free[RANDOM % ${#free[@]}]}"
+      return
+    fi
+  fi
+  base=$(date +%m%d-%H%M); name=$base
+  while in_use "$name"; do name=$base-$n; n=$((n + 1)); done
+  printf '%s\n' "$name"
+}
+
+# attach, taking the session over if it's attached somewhere else
+attach() {  # $1 = id
+  if [ "$MUX" = tmux ]; then tmux attach-session -d -t "$1"
+  else screen -d -r "$1"
+  fi
+}
+
+# new session: the banner first, then the user's shell
+new_session() {
+  local name sh=${SHELL:-/bin/sh}
+  name=$(new_name)
+  if [ "$MUX" = tmux ]; then
+    tmux new-session -s "$name" "$(printf '%q %q new; exec %q -l' "$GREETING" "$name" "$sh")"
+  else
+    screen -S "$name" sh -c '"$1" "$2" new; exec "$3"' sh "$GREETING" "$name" "$sh"
+  fi
+}
+
+browse() {
+  local list=() line id name state t choice i=1
+  while IFS= read -r line; do list+=("$line"); done < <(sessions)
+  if [ ${#list[@]} -eq 0 ]; then echo "no sessions"; return 1; fi
+  for line in "${list[@]}"; do
+    IFS=$TAB read -r id name state t <<< "$line"
+    printf '%2d) %-22s %-9s %s\n' "$i" "$name" "$state" "$(when "$t")"
+    i=$((i + 1))
+  done
+  while true; do
+    read -r -p "pick (q=back)> " choice || return 1
+    case $choice in
+      q) return 1 ;;
+      ''|*[!0-9]*) ;;
+      *) if [ "$choice" -ge 1 ] && [ "$choice" -le ${#list[@]} ]; then
+           attach "${list[choice-1]%%"$TAB"*}"
+           return
+         fi ;;
+    esac
+  done
+}
+
+while true; do
+  printf '1) new  2) resume  3) browse  4) raw\n'
+  read -r -p '> ' choice || exit 1
+  case $choice in
+    1) new_session; exit ;;
+    2) latest=$(sessions | head -n 1)
+       if [ -z "$latest" ]; then echo "no sessions"; continue; fi
+       attach "${latest%%"$TAB"*}"; exit ;;
+    3) browse && exit ;;
+    4) exit 10 ;;
+  esac
+done
